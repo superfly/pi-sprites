@@ -1,4 +1,3 @@
-import { dirname } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { APIError, type Sprite } from "@fly/sprites";
 import { sanitizeName } from "./config.js";
@@ -31,6 +30,16 @@ async function hasGitCheckout(sprite: Sprite, remoteCwd: string): Promise<boolea
   }
 }
 
+// Sprites run commands as the unprivileged `sprite` user, which cannot create
+// top-level directories such as /workspace. Fall back to passwordless sudo and
+// hand the directory back to the exec user so tools and services can write to it.
+const ENSURE_DIR_SCRIPT =
+  'mkdir -p "$1" 2>/dev/null || { sudo -n mkdir -p "$1" && sudo -n chown "$(id -u):$(id -g)" "$1"; }';
+
+export async function ensureRemoteDir(sprite: Sprite, path: string): Promise<void> {
+  await sprite.execFile("sh", ["-c", ENSURE_DIR_SCRIPT, "sh", path]);
+}
+
 export async function bootstrapSprite(
   pi: ExtensionAPI,
   requestedName?: string,
@@ -56,11 +65,10 @@ export async function bootstrapSprite(
     report.push(`using ${name}`);
   }
 
-  await sprite.execFile("mkdir", ["-p", remoteCwd]);
+  await ensureRemoteDir(sprite, remoteCwd);
 
   const repository = config.repository || await localRepository(pi);
   if (repository && !(await hasGitCheckout(sprite, remoteCwd))) {
-    await sprite.execFile("mkdir", ["-p", dirname(remoteCwd)]);
     const args = ["clone"];
     if (config.branch) args.push("--branch", config.branch);
     args.push(repository, remoteCwd);

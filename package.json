@@ -1,5 +1,5 @@
 {
-  "name": "pi-sprites",
+  "name": "@flydotio/pi-sprites",
   "version": "0.1.0",
   "description": "First-class Sprites environments for the Pi coding agent",
   "type": "module",
@@ -21,6 +21,9 @@
     "remote-development",
     "sandbox"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=24.0.0"
   },

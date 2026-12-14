@@ -10,9 +10,11 @@ test("package manifest exposes only resources that exist", () => {
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
     name: string;
     keywords: string[];
+    publishConfig?: { access?: string };
     pi: { extensions: string[]; skills: string[]; prompts: string[] };
   };
-  assert.equal(manifest.name, "pi-sprites");
+  assert.equal(manifest.name, "@flydotio/pi-sprites");
+  assert.equal(manifest.publishConfig?.access, "public");
   assert.ok(manifest.keywords.includes("pi-package"));
   for (const extension of manifest.pi.extensions) assert.ok(existsSync(join(root, extension)), extension);
   for (const directory of [...manifest.pi.skills, ...manifest.pi.prompts]) assert.ok(existsSync(join(root, directory)), directory);

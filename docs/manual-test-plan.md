@@ -52,8 +52,8 @@ Cleanup is at the end. Nothing here enables public URLs or copies credentials.
 | 1.1 | `/sprite status` | Reports the current mode. With no global `sprite` configured, this is local mode with no selection. |
 | 1.2 | `/sprite list` | Lists your Sprites (or empty). Confirms auth works. |
 | 1.3 | `/sprite new pi-sprites-test` | Creates and selects the Sprite. Its initial `remoteCwd` is derived from the local project unless configured. |
-| 1.4 | `/sprite-use pi-sprites-test /workspace/pi-sprites-test` | Selects an explicit test working directory. |
-| 1.5 | `!mkdir -p /workspace/pi-sprites-test` then `!pwd` | Creates the workspace and prints `/workspace/pi-sprites-test` from the **remote** Sprite. |
+| 1.4 | `/sprite-use pi-sprites-test /` then `!sudo -n mkdir -p /workspace && sudo -n mkdir /workspace/pi-sprites-test && sudo -n chown "$(id -u):$(id -g)" /workspace/pi-sprites-test` | Starts from an existing remote directory and creates a fresh workspace for the Sprite user. |
+| 1.5 | `/sprite-use pi-sprites-test /workspace/pi-sprites-test` then `!test -w . && pwd` | Confirms that the remote workspace is writable and prints `/workspace/pi-sprites-test`. |
 | 1.6 | Ask Pi to write a file `hello.txt` with some text | The `write` tool creates the file remotely. |
 | 1.7 | Ask Pi to read `hello.txt` and list the directory | The `read` and `ls` tools show the remote file. |
 | 1.8 | `/sprite-local` then `!pwd` | Returns to your **local** machine's cwd. |

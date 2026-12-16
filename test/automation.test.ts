@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { SpritesClient } from "@fly/sprites";
+import { ExecError, type SpritesClient } from "@fly/sprites";
 import { bootstrapSprite } from "../src/bootstrap.js";
 import { runCi } from "../src/ci.js";
 import { runtime } from "../src/runtime.js";
@@ -34,12 +34,16 @@ function fixture(t: TestContext) {
     },
   } as unknown as ExtensionAPI;
   const commands: string[] = [];
+  const env = { ...process.env };
   const client = {
     getSprite: async (name: string) => ({
       name,
-      execFile: async (file: string, args: string[], options?: { cwd?: string }) => ({
-        stdout: execFileSync(file, args, { cwd: options?.cwd ?? root, encoding: "utf8", stdio: "pipe" }), exitCode: 0,
-      }),
+      execFile: async (file: string, args: string[], options?: { cwd?: string }) => {
+        const { status, stderr, stdout, error } = spawnSync(file, args, { cwd: options?.cwd ?? root, env, encoding: "utf8" });
+        if (error) throw error;
+        if (status !== 0) throw new ExecError("failed", { exitCode: status ?? 1, stderr, stdout });
+        return { stdout, stderr, exitCode: status };
+      },
       exec: async (command: string) => {
         commands.push(command);
         return { stdout: execFileSync("sh", ["-c", command], { cwd: remote }), stderr: "", exitCode: 0 };
@@ -47,8 +51,45 @@ function fixture(t: TestContext) {
     }),
   };
   t.mock.method(runtime, "getClient", () => client as unknown as SpritesClient);
-  return { pi, local, remote, origin, commands };
+  return { pi, local, remote, origin, commands, root, env };
 }
+
+test("workspace creation retries with noninteractive sudo only when needed", async (t) => {
+  const { pi, root, env } = fixture(t);
+  const workspace = join(root, "protected", "app $(echo wrong)");
+  const log = join(root, "calls");
+  // Simulate a protected parent without requiring elevated privileges in CI.
+  writeFileSync(join(root, "mkdir"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(root, "sudo"), `#!/bin/sh
+test "$1" = -n || exit 1
+shift
+echo "$@" >> "$LOG"
+test "$DENY" = no || exit 1
+PATH=/usr/bin:/bin exec "$@"
+`, { mode: 0o755 });
+  env.PATH = `${root}:/usr/bin:/bin`;
+  env.LOG = log;
+  const run = () => bootstrapSprite(pi, "workspace", true, workspace);
+  env.DENY = "yes";
+  await assert.rejects(run(), /choose a writable remoteCwd/);
+  assert.equal(existsSync(workspace), false);
+  env.DENY = "no";
+  await run();
+  writeFileSync(join(workspace, "marker"), "ok");
+  assert.ok(readFileSync(log, "utf8").includes(`chown -h -- ${process.getuid!()}:${process.getgid!()} ${workspace}`));
+  rmSync(join(root, "mkdir"));
+  rmSync(log);
+  await run();
+  assert.equal(existsSync(log), false);
+});
+
+test("bootstrap stops before setup for an existing read-only workspace", { skip: process.getuid?.() === 0 }, async (t) => {
+  const { pi, remote, commands } = fixture(t);
+  mkdirSync(remote, { mode: 0o555 });
+  runtime.config.bootstrap = { checkpoint: false, commands: ["echo setup"] };
+  await assert.rejects(bootstrapSprite(pi, "workspace", true), /choose a writable remoteCwd/);
+  assert.deepEqual(commands, []);
+});
 
 function checkout(t: TestContext) {
   const state = fixture(t);

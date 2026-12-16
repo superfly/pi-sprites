@@ -1,6 +1,5 @@
-import { dirname } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { APIError, type Sprite } from "@fly/sprites";
+import { APIError, ExecError, type Sprite } from "@fly/sprites";
 import { sanitizeName } from "./config.js";
 import { collectEvents } from "./output.js";
 import { applyPolicies } from "./policy.js";
@@ -19,6 +18,24 @@ async function existingSprite(name: string): Promise<Sprite | undefined> {
   } catch (error) {
     if (error instanceof APIError && error.statusCode === 404) return undefined;
     throw error;
+  }
+}
+
+// Create the leaf without -p under sudo so we never take ownership of an existing directory.
+const ENSURE_DIR_SCRIPT = `set -e
+if ! mkdir -p -- "$1" 2>/dev/null; then
+  sudo -n mkdir -p -- "$(dirname -- "$1")"
+  sudo -n mkdir -- "$1"
+  sudo -n chown -h -- "$(id -u):$(id -g)" "$1"
+fi
+test -d "$1" && test -w "$1" && test -x "$1"`;
+
+export async function ensureRemoteDir(sprite: Sprite, path: string): Promise<void> {
+  try {
+    await sprite.execFile("sh", ["-c", ENSURE_DIR_SCRIPT, "sh", path]);
+  } catch (cause) {
+    if (!(cause instanceof ExecError)) throw cause;
+    throw new Error(`Cannot create or write to ${path} on ${sprite.name}. Check permissions or choose a writable remoteCwd. ${String(cause.stderr).trim()}`.trim(), { cause });
   }
 }
 
@@ -91,10 +108,9 @@ export async function bootstrapSprite(
     report.push(`using ${name}`);
   }
 
-  await sprite.execFile("mkdir", ["-p", remoteCwd]);
+  await ensureRemoteDir(sprite, remoteCwd);
 
   if (repository && !(await hasGitCheckout(sprite, remoteCwd))) {
-    await sprite.execFile("mkdir", ["-p", dirname(remoteCwd)]);
     const args = ["clone"];
     if (branch) args.push("--branch", branch);
     args.push("--", repository, remoteCwd);

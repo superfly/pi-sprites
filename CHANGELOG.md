@@ -13,6 +13,7 @@ Notable user-visible changes to `pi-sprites` are recorded here. The project foll
 
 ### Changed
 
+- Bootstrap creates workspaces under protected parents using passwordless `sudo` when needed and checks existing directories for write access.
 - Pi can select a named Sprite before starting work. A failed selection blocks workspace tools until the user selects or creates a Sprite or runs `/sprite-local`.
 - Retained CI refreshes the pushed branch and rejects tracked edits from setup. Generated CI and worker names now include a project-specific hash. Existing Sprites keep their old names.
 - Use `/sprite-ci-report` and `/sprite-worker-plan` for prompt templates. `/sprite-ci` and `/sprite-workers` remain extension commands.

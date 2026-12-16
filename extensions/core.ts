@@ -26,6 +26,7 @@ import {
 import { runtime } from "../src/runtime.js";
 
 function updateStatus(ctx: ExtensionContext): void {
+  if (!ctx.hasUI) return;
   ctx.ui.setStatus("pi-sprites", ctx.ui.theme.fg(runtime.remoteEnabled() ? "accent" : "muted", `Sprites: ${runtime.status()}`));
 }
 
@@ -51,20 +52,24 @@ async function showStatus(ctx: ExtensionContext): Promise<void> {
   ctx.ui.notify(`${describeSprite(sprite)}\nRemote cwd: ${runtime.remoteCwd}\nTool mode: ${runtime.remoteEnabled() ? "remote" : "local"}`, "info");
 }
 
+async function connect(pi: ExtensionAPI, ctx: ExtensionContext, action: "select" | "create", name: string, cwd?: string) {
+  try {
+    return await runtime.connect(name, action, cwd);
+  } finally {
+    syncSpriteTools(pi);
+    updateStatus(ctx);
+  }
+}
+
 async function useSprite(name: string, remoteCwd: string | undefined, ctx: ExtensionContext, pi: ExtensionAPI): Promise<void> {
   if (!name) throw new Error("Usage: /sprite-use <name> [remote-cwd]");
-  await runtime.getClient().getSprite(name);
-  runtime.select(name, remoteCwd);
-  syncSpriteTools(pi);
-  updateStatus(ctx);
+  await connect(pi, ctx, "select", name, remoteCwd);
   ctx.ui.notify(`Pi tools now target ${runtime.status()}`, "info");
 }
 
 async function createSprite(name: string, ctx: ExtensionContext, pi: ExtensionAPI): Promise<void> {
   if (!name) throw new Error("Usage: /sprite-new <name>");
-  const sprite = await runtime.create(name);
-  syncSpriteTools(pi);
-  updateStatus(ctx);
+  const sprite = await connect(pi, ctx, "create", name);
   ctx.ui.notify(`Created ${describeSprite(sprite)}\nPi tools now target ${runtime.status()}`, "info");
 }
 
@@ -95,7 +100,7 @@ async function proxyPort(args: string[], ctx: ExtensionContext): Promise<void> {
 async function sessions(args: string[], ctx: ExtensionContext): Promise<void> {
   const sprite = runtime.sprite();
   if (args[0] === "kill") {
-    if (!args[1]) throw new Error("Usage: /sprite-sessions kill <session-id>");
+    if (!args[1]) throw new Error("Usage: /sprite sessions kill <session-id>");
     const stream = await sprite.killSession(args[1]);
     for await (const _event of stream) { /* drain progress */ }
     ctx.ui.notify(`Killed exec session ${args[1]}.`, "info");
@@ -117,7 +122,7 @@ export default function coreExtension(pi: ExtensionAPI): void {
     const flagCwd = pi.getFlag("sprite-cwd");
     const local = pi.getFlag("sprite-local") === true;
     return {
-      ...(typeof flagSprite === "string" && { sprite: flagSprite }),
+      ...(typeof flagSprite === "string" && { sprite: flagSprite, mode: "remote" as const }),
       ...(typeof flagCwd === "string" && { remoteCwd: flagCwd }),
       ...(local && { mode: "local" as const }),
     };
@@ -135,7 +140,10 @@ export default function coreExtension(pi: ExtensionAPI): void {
   pi.registerTool({
     ...localRead,
     async execute(id, params, signal, onUpdate, ctx) {
-      if (!runtime.remoteEnabled()) return localRead.execute(id, params, signal, onUpdate);
+      if (!runtime.workspaceRemote() || pi.getCommands().some(({ source, sourceInfo }) =>
+        source === "skill" && sourceInfo.path === params.path)) {
+        return localRead.execute(id, params, signal, onUpdate);
+      }
       return createReadTool(runtime.remoteCwd, { operations: createRemoteReadOps(runtime.sprite()) }).execute(id, params, signal, onUpdate);
     },
   });
@@ -143,7 +151,7 @@ export default function coreExtension(pi: ExtensionAPI): void {
   pi.registerTool({
     ...localWrite,
     async execute(id, params, signal, onUpdate, ctx) {
-      if (!runtime.remoteEnabled()) return localWrite.execute(id, params, signal, onUpdate);
+      if (!runtime.workspaceRemote()) return localWrite.execute(id, params, signal, onUpdate);
       return createWriteTool(runtime.remoteCwd, { operations: createRemoteWriteOps(runtime.sprite()) }).execute(id, params, signal, onUpdate);
     },
   });
@@ -151,7 +159,7 @@ export default function coreExtension(pi: ExtensionAPI): void {
   pi.registerTool({
     ...localEdit,
     async execute(id, params, signal, onUpdate, ctx) {
-      if (!runtime.remoteEnabled()) return localEdit.execute(id, params, signal, onUpdate);
+      if (!runtime.workspaceRemote()) return localEdit.execute(id, params, signal, onUpdate);
       return createEditTool(runtime.remoteCwd, { operations: createRemoteEditOps(runtime.sprite()) }).execute(id, params, signal, onUpdate);
     },
   });
@@ -159,7 +167,7 @@ export default function coreExtension(pi: ExtensionAPI): void {
   pi.registerTool({
     ...localBash,
     async execute(id, params, signal, onUpdate, ctx) {
-      if (runtime.remoteEnabled()) return createBashTool(runtime.remoteCwd, { operations: createRemoteBashOps(runtime.sprite()) }).execute(id, params, signal, onUpdate);
+      if (runtime.workspaceRemote()) return createBashTool(runtime.remoteCwd, { operations: createRemoteBashOps(runtime.sprite()) }).execute(id, params, signal, onUpdate);
       const settings = SettingsManager.create(ctx.cwd, undefined, { projectTrusted: ctx.isProjectTrusted() });
       const commandPrefix = settings.getShellCommandPrefix();
       const shellPath = settings.getShellPath();
@@ -174,7 +182,7 @@ export default function coreExtension(pi: ExtensionAPI): void {
   pi.registerTool({
     ...localLs,
     async execute(id, params, signal, onUpdate, ctx) {
-      if (!runtime.remoteEnabled()) return localLs.execute(id, params, signal, onUpdate);
+      if (!runtime.workspaceRemote()) return localLs.execute(id, params, signal, onUpdate);
       return createLsTool(runtime.remoteCwd, { operations: createRemoteLsOps(runtime.sprite()) }).execute(id, params, signal, onUpdate);
     },
   });
@@ -182,7 +190,7 @@ export default function coreExtension(pi: ExtensionAPI): void {
   pi.registerTool({
     ...localFind,
     async execute(id, params, signal, onUpdate, ctx) {
-      if (!runtime.remoteEnabled()) return localFind.execute(id, params, signal, onUpdate);
+      if (!runtime.workspaceRemote()) return localFind.execute(id, params, signal, onUpdate);
       return createFindTool(runtime.remoteCwd, { operations: createRemoteFindOps(runtime.sprite()) }).execute(id, params, signal, onUpdate);
     },
   });
@@ -190,7 +198,7 @@ export default function coreExtension(pi: ExtensionAPI): void {
   pi.registerTool({
     ...localGrep,
     async execute(id, params, signal, onUpdate, ctx) {
-      if (!runtime.remoteEnabled()) return localGrep.execute(id, params, signal, onUpdate);
+      if (!runtime.workspaceRemote()) return localGrep.execute(id, params, signal, onUpdate);
       const output = await remoteGrep(runtime.sprite(), params, signal);
       return textResult(output);
     },
@@ -199,12 +207,13 @@ export default function coreExtension(pi: ExtensionAPI): void {
   pi.registerTool({
     name: "sprite_manage",
     label: "Sprite",
-    description: "List, inspect, create, or select Sprites and manage remote exec sessions. Destruction is intentionally command-only.",
-    promptSnippet: "Manage and select Sprites remote environments",
+    description: "Connect to an existing Sprite with action select and its name. Send select or create alone and wait for success before working. Also lists and inspects Sprites and manages exec sessions.",
+    promptSnippet: "Connect to a named Sprite and route shell and file tools there",
+    executionMode: "sequential",
     parameters: Type.Object({
       action: Type.Union([
         Type.Literal("status"), Type.Literal("list"), Type.Literal("create"), Type.Literal("select"),
-        Type.Literal("local"), Type.Literal("sessions"), Type.Literal("kill_session"),
+        Type.Literal("sessions"), Type.Literal("kill_session"),
       ]),
       name: Type.Optional(Type.String({ description: "Sprite name for create/select" })),
       cwd: Type.Optional(Type.String({ description: "Remote working directory for select" })),
@@ -212,29 +221,20 @@ export default function coreExtension(pi: ExtensionAPI): void {
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       runtime.ensureConfigured(ctx.cwd, ctx.isProjectTrusted());
+      if (runtime.selectionFailure && params.action !== "status" && params.action !== "list") {
+        throw new Error(runtime.selectionFailure);
+      }
       switch (params.action) {
         case "status": return textResult(runtime.status(), { sprite: runtime.selectedName, cwd: runtime.remoteCwd });
         case "list": return textResult(await listSprites());
         case "create": {
-          if (!params.name) throw new Error("name is required for create");
-          await runtime.create(params.name);
-          syncSpriteTools(pi);
-          updateStatus(ctx);
+          await connect(pi, ctx, "create", params.name ?? "");
           return textResult(`Created and selected ${runtime.status()}`);
         }
         case "select": {
-          if (!params.name) throw new Error("name is required for select");
-          await runtime.getClient().getSprite(params.name);
-          runtime.select(params.name, params.cwd);
-          syncSpriteTools(pi);
-          updateStatus(ctx);
+          await connect(pi, ctx, "select", params.name ?? "", params.cwd);
           return textResult(`Selected ${runtime.status()}`);
         }
-        case "local":
-          runtime.useLocal();
-          syncSpriteTools(pi);
-          updateStatus(ctx);
-          return textResult("Pi tools now run locally.");
         case "sessions": {
           const items = await runtime.sprite().listSessions();
           return textResult(JSON.stringify(items, null, 2));
@@ -292,16 +292,66 @@ export default function coreExtension(pi: ExtensionAPI): void {
     updateStatus(ctx);
   });
 
+  // Sequential execution alone still runs calls emitted before the selection on the old host.
+  let selectionCall: string | undefined;
+  pi.on("message_end", ({ message }) => {
+    if (message.role !== "assistant") return;
+    selectionCall = undefined;
+    for (const part of message.content) {
+      if (part.type === "toolCall" && part.name === "sprite_manage" &&
+          (part.arguments.action === "select" || part.arguments.action === "create")) {
+        selectionCall = part.id;
+        break;
+      }
+    }
+  });
+
+  pi.on("tool_call", (event) => {
+    if (selectionCall && event.toolCallId !== selectionCall) {
+      return { block: true, reason: "Send Sprite selection or creation alone. Wait for success before working." };
+    }
+    if (runtime.selectionFailure && event.toolName !== "sprite_manage") {
+      return { block: true, reason: runtime.selectionFailure };
+    }
+  });
+
   pi.on("user_bash", (_event) => {
+    if (runtime.selectionFailure) {
+      return { result: { output: runtime.selectionFailure, exitCode: 1, cancelled: false, truncated: false } };
+    }
     if (!runtime.remoteEnabled()) return;
     return { operations: createRemoteBashOps(runtime.sprite()) };
   });
 
-  pi.on("before_agent_start", (event) => {
-    if (!runtime.remoteEnabled()) return;
-    const localLine = `Current working directory: ${runtime.localCwd}`;
-    const remoteLine = `Current working directory: ${runtime.remoteCwd} (Sprite: ${runtime.selectedName}; tools execute remotely)`;
-    return { systemPrompt: event.systemPrompt.includes(localLine) ? event.systemPrompt.replace(localLine, remoteLine) : `${event.systemPrompt}\n\n${remoteLine}` };
+  function routingGuidance(): string {
+    if (runtime.selectionFailure) return runtime.selectionFailure;
+    const select = pi.getActiveTools().includes("sprite_manage")
+      ? "Use sprite_manage with action select and wait for success before starting work."
+      : "Ask the user to run /sprite-use <name> before starting work.";
+    const route = runtime.localGuest()
+      ? "You are inside S2. For another Sprite, run /.sprite/bin/sprite-env discover first and use only granted services or /.sprite/bin/sprite-env sprite exec with a sprite.exec grant. If the binary is absent there, use sprite-env on PATH."
+      : `When asked to connect to or work in an existing Sprite, treat its name as a Sprite even if it matches an app. Unless already routed there: ${select}`;
+    return `${runtime.status()}. ${route} For Sprite browser tasks run automation inside the target via bash. Browser extensions such as Puppeteer are not rerouted. Never fall back to local Chrome or another environment if connection fails.`;
+  }
+
+  let initialTarget: string;
+  pi.on("before_agent_start", ({ systemPromptOptions }) => {
+    initialTarget = runtime.status();
+    if (runtime.remoteEnabled()) systemPromptOptions.cwd = runtime.remoteCwd;
+    systemPromptOptions.sections.pi_sprites = routingGuidance();
   });
 
+  // Selection can change between model calls in a single run, before the next before_agent_start.
+  pi.on("context_with_system", ({ messages }) => {
+    if (runtime.status() === initialTarget) return;
+    const cwd = runtime.remoteEnabled() ? runtime.remoteCwd : runtime.localCwd;
+    for (const key of ["cwd", "pi_sprites"]) {
+      const last = messages.findLast(message => message.role === "system" && message.sections?.[key] !== undefined);
+      if (last?.role === "system" && last.sections) {
+        const value = key === "cwd" ? cwd.replaceAll("\\", "/") : routingGuidance();
+        last.sections[key] = `<${key}>\n${value}\n</${key}>`;
+      }
+    }
+    return { messages };
+  });
 }

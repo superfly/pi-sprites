@@ -24,8 +24,7 @@
   },
   "policy": {
     "network": { "rules": [{ "include": "defaults" }] },
-    "privileges": { "profile": "standard", "noNewPrivileges": true },
-    "resources": { "memory": { "limitMB": 2048, "autoscale": true } }
+    "privileges": { "profile": "standard", "noNewPrivileges": true }
   },
   "ci": { "command": "npm test", "namePrefix": "pi-ci", "cleanup": "never" },
   "workers": {

@@ -33,7 +33,7 @@ export default function ciExtension(pi: ExtensionAPI): void {
   pi.registerTool({
     name: "sprite_ci",
     label: "Sprite CI",
-    description: "Bootstrap an isolated CI Sprite, run a command, and retain failures for diagnosis unless project cleanup policy says otherwise.",
+    description: "Run CI in a retained-by-default Sprite. With a Git source, tests the pushed current branch or bootstrap.branch, not local edits or unpushed commits.",
     promptSnippet: "Run tests and CI in an isolated Sprite",
     parameters: Type.Object({
       command: Type.Optional(Type.String()),

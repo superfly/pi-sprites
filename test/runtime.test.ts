@@ -22,24 +22,92 @@ test("session shutdown and replacement clear session-scoped routing state", asyn
   await runtime.endSession("session-b");
 });
 
-test("Sprite tools activate only for remote routing in auto mode", async () => {
+test("auto keeps selection available outside a Sprite without enabling other tools", async (t) => {
+  t.mock.getter(runtime, "insideSprite", () => false);
   runtime.beginSession("tool-activation", process.cwd(), false);
   runtime.config.toolActivation = "auto";
   let active = ["read", ...SPRITE_TOOL_NAMES];
   const pi = {
+    getAllTools: () => [...SPRITE_TOOL_NAMES].map(name => ({ name })),
     getActiveTools: () => [...active],
     setActiveTools: (names: string[]) => { active = names; },
   } as unknown as ExtensionAPI;
 
   syncSpriteTools(pi);
-  assert.deepEqual(active, ["read"]);
+  assert.deepEqual(active, ["read", "sprite_manage"]);
   runtime.select("selected-sprite");
   syncSpriteTools(pi);
   assert.deepEqual(new Set(active), new Set(["read", ...SPRITE_TOOL_NAMES]));
   runtime.useLocal();
   syncSpriteTools(pi);
+  assert.deepEqual(active, ["read", "sprite_manage"]);
+  runtime.config.toolActivation = "off";
+  syncSpriteTools(pi);
   assert.deepEqual(active, ["read"]);
+  runtime.config.toolActivation = "always";
+  syncSpriteTools(pi);
+  assert.deepEqual(active, ["read", ...SPRITE_TOOL_NAMES]);
   await runtime.endSession("tool-activation");
+});
+
+test("resume and reload restore registered Sprite tools without enabling excluded or hidden tools", async (t) => {
+  t.mock.getter(runtime, "insideSprite", () => false);
+  let active = ["bash", "sprite_manage"];
+  const registry = [{ name: "sprite_manage" }, { name: "sprite_checkpoint" }, { name: "sprite_ci", exposure: "hidden" }];
+  const pi = {
+    getAllTools: () => registry,
+    getActiveTools: () => active,
+    setActiveTools: (names: string[]) => { active = names; },
+  } as unknown as ExtensionAPI;
+  runtime.beginSession("resumed", process.cwd(), false);
+  t.after(() => runtime.endSession("resumed"));
+  syncSpriteTools(pi);
+  runtime.select("one");
+  syncSpriteTools(pi);
+  assert.deepEqual(active, ["bash", "sprite_manage", "sprite_checkpoint"]);
+  registry.splice(1, 1, { name: "sprite_service" });
+  runtime.beginSession("resumed", process.cwd(), false);
+  syncSpriteTools(pi);
+  assert.deepEqual(active, ["bash", "sprite_manage", "sprite_service"]);
+});
+
+test("workspace overrides apply only to the selected Sprite", async (t) => {
+  runtime.beginSession("directory", "/projects/My App", false);
+  t.after(() => runtime.endSession("directory"));
+  runtime.select("one", "/only-one");
+  runtime.select("one");
+  assert.equal(runtime.remoteCwd, "/only-one");
+  runtime.select("two");
+  assert.equal(runtime.remoteCwd, "/workspace/my-app");
+  runtime.config.remoteCwd = "/configured";
+  runtime.select("three", "/explicit");
+  assert.equal(runtime.remoteCwd, "/explicit");
+  runtime.useLocal();
+  runtime.select("four");
+  assert.equal(runtime.remoteCwd, "/configured");
+});
+
+test("inside S2 auto uses the guest and clears undo on target changes", async (t) => {
+  t.mock.getter(runtime, "insideSprite", () => true);
+  runtime.beginSession("guest", process.cwd(), false, { sprite: "configured" });
+  let active = ["read"];
+  syncSpriteTools({
+    getActiveTools: () => active,
+    getAllTools: () => [{ name: "read" }, { name: "sprite_service" }],
+    setActiveTools: (names: string[]) => { active = names; },
+  } as unknown as ExtensionAPI);
+  assert.deepEqual(active, ["read", "sprite_service"]);
+  assert.equal(runtime.selectedName, undefined);
+  runtime.select("one");
+  runtime.lastCheckpoint = "one:v1";
+  runtime.select("two");
+  assert.equal(runtime.lastCheckpoint, undefined);
+  runtime.lastCheckpoint = "two:v1";
+  runtime.useLocal();
+  assert.equal(runtime.selectedName, undefined);
+  assert.equal(runtime.lastCheckpoint, undefined);
+  assert.equal(runtime.localGuest(), true);
+  await runtime.endSession("guest");
 });
 
 test("bootstrap uses an explicit target without changing user routing", async () => {

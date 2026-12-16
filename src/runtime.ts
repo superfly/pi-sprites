@@ -10,7 +10,7 @@ export class PiSpritesRuntime {
   private configuredTrust: boolean | undefined;
   private overrides: RuntimeOverrides = {};
   private sessionId: string | undefined;
-  private spriteToolBaseline: Set<string> | undefined;
+  selectionFailure: string | undefined;
 
   config: PiSpritesConfig = {};
   coreAvailable = false;
@@ -20,7 +20,13 @@ export class PiSpritesRuntime {
   remoteCwd = defaultRemoteCwd(process.cwd());
   lastCheckpoint: string | undefined;
 
-  readonly insideSprite = existsSync("/.sprite/api.sock");
+  get insideSprite(): boolean {
+    return existsSync("/.sprite/api.sock");
+  }
+
+  localGuest(): boolean {
+    return !this.selectionFailure && this.insideSprite && !this.remoteEnabled();
+  }
 
   private configure(cwd: string, projectTrusted: boolean, preserveSelection: boolean): void {
     const selectedName = this.selectedName;
@@ -31,7 +37,10 @@ export class PiSpritesRuntime {
     this.projectTrusted = projectTrusted;
     this.config = loadConfig(cwd, this.overrides, projectTrusted);
     this.selectedName = this.config.sprite || (preserveSelection ? selectedName : undefined);
-    this.remoteCwd = this.config.remoteCwd || (preserveSelection ? remoteCwd : defaultRemoteCwd(cwd));
+    if (this.selectionFailure || !this.remoteEnabled()) this.selectedName = undefined;
+    if (selectedName !== this.selectedName) this.lastCheckpoint = undefined;
+    const sameTarget = preserveSelection && selectedName && selectedName === this.selectedName;
+    this.remoteCwd = this.config.remoteCwd || (sameTarget ? remoteCwd : defaultRemoteCwd(cwd));
     this.client = undefined;
   }
 
@@ -42,7 +51,7 @@ export class PiSpritesRuntime {
       this.selectedName = undefined;
       this.lastCheckpoint = undefined;
       this.overrides = {};
-      this.spriteToolBaseline = undefined;
+      this.selectionFailure = undefined;
       this.coreAvailable = false;
       this.sessionId = sessionId;
     }
@@ -61,6 +70,11 @@ export class PiSpritesRuntime {
     if (this.config.mode === "local") return false;
     if (this.config.mode === "remote") return Boolean(this.selectedName);
     return Boolean(this.selectedName) && !this.insideSprite;
+  }
+
+  workspaceRemote(): boolean {
+    if (this.selectionFailure) throw new Error(this.selectionFailure);
+    return this.remoteEnabled();
   }
 
   getClient(): SpritesClient {
@@ -82,6 +96,7 @@ export class PiSpritesRuntime {
   }
 
   selectionError(): Error {
+    if (this.selectionFailure) return new Error(this.selectionFailure);
     const guidance = this.coreAvailable
       ? "Use /sprite-use <name> or --sprite <name>."
       : "Enable core.ts for /sprite-use, or configure sprite in a trusted .pi/sprites.json.";
@@ -89,18 +104,40 @@ export class PiSpritesRuntime {
   }
 
   select(name: string, remoteCwd?: string): void {
+    if (name !== this.selectedName) {
+      this.lastCheckpoint = undefined;
+      this.remoteCwd = this.config.remoteCwd || defaultRemoteCwd(this.localCwd);
+    }
+    this.selectionFailure = undefined;
     this.selectedName = name;
     this.config.mode = "remote";
     if (remoteCwd) this.remoteCwd = remoteCwd;
   }
 
   useLocal(): void {
+    this.selectionFailure = undefined;
+    this.remoteCwd = this.config.remoteCwd || defaultRemoteCwd(this.localCwd);
+    if (this.selectedName) this.lastCheckpoint = undefined;
+    this.selectedName = undefined;
     this.config.mode = "local";
   }
 
-  async create(name: string): Promise<Sprite> {
-    const sprite = await this.getClient().createSprite(name, { runtime: "dev", waitForCapacity: true });
-    this.select(name);
+  async connect(name: string, action: "select" | "create", remoteCwd?: string): Promise<Sprite> {
+    let sprite: Sprite;
+    try {
+      if (!name.trim()) throw new Error(`name is required for ${action}`);
+      const client = this.getClient();
+      sprite = action === "create"
+        ? await client.createSprite(name, { runtime: "dev", waitForCapacity: true })
+        : await client.getSprite(name);
+    } catch (cause) {
+      this.selectedName = undefined;
+      this.lastCheckpoint = undefined;
+      this.remoteCwd = this.config.remoteCwd || defaultRemoteCwd(this.localCwd);
+      this.selectionFailure = `Could not ${action} ${name}. Workspace blocked. Ask the user to run /sprite-use <name>, /sprite-new <name> or /sprite-local.`;
+      throw new Error(`${this.selectionFailure} ${cause instanceof Error ? cause.message : cause}`, { cause });
+    }
+    this.select(name, remoteCwd);
     return sprite;
   }
 
@@ -131,23 +168,12 @@ export class PiSpritesRuntime {
     this.selectedName = undefined;
     this.remoteCwd = defaultRemoteCwd(process.cwd());
     this.lastCheckpoint = undefined;
-    this.spriteToolBaseline = undefined;
+    this.selectionFailure = undefined;
     this.client = undefined;
   }
 
-  captureSpriteToolBaseline(activeTools: string[], spriteToolNames: ReadonlySet<string>): void {
-    if (!this.spriteToolBaseline) {
-      this.spriteToolBaseline = new Set(activeTools.filter((name) => spriteToolNames.has(name)));
-    }
-  }
-
-  desiredSpriteTools(): ReadonlySet<string> {
-    const enabled = this.config.toolActivation === "always"
-      || (this.config.toolActivation !== "off" && (this.remoteEnabled() || this.insideSprite));
-    return enabled ? (this.spriteToolBaseline || new Set<string>()) : new Set<string>();
-  }
-
   status(): string {
+    if (this.selectionFailure) return this.selectionFailure;
     if (this.insideSprite && !this.remoteEnabled()) return "inside Sprite · local tools";
     if (!this.remoteEnabled()) return "local tools";
     return `${this.selectedName}:${this.remoteCwd}`;

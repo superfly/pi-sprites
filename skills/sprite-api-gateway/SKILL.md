@@ -1,32 +1,35 @@
 ---
 name: sprite-api-gateway
-description: Use policy-controlled Sprite Connectors for GitHub, OpenRouter, and custom HTTP APIs without exposing provider tokens. Use when an agent running commands inside a Sprite needs an external API.
+description: Uses Sprite Connectors for third-party APIs without exposing credentials. Use for external services, denied hosts, or HTTP 401 and 403 responses inside a Sprite.
 ---
 
 # Sprite API Gateway
 
-Gateway requests must originate inside a running Sprite. Do not call the gateway from the local Pi process unless its shell tools are currently routed to a selected Sprite.
+Run connector commands inside the target Sprite. Outside S2, first select a named target with `sprite_manage` (`action: "select"`, `name`) and wait for success before using remote `bash`. From another S2 guest, run `/.sprite/bin/sprite-env discover` first and use only granted access. Connector permissions belong to the calling Sprite.
 
 ## Discover connectors
 
-Run inside the Sprite:
+When a task names a third-party service, a host is denied, or a request returns 401 or 403, run this before asking for credentials:
 
 ```bash
-curl -sS https://api.sprites.dev/v1/gateway/list
+/.sprite/bin/sprite-env connectors find <service-or-host>
 ```
 
-Use the returned `gateway_base_url` and provider-specific usage snippet. Do not guess connector IDs or gateway paths.
+Follow `match` and `next_step`:
 
-If a provider is available but not configured, give the user the returned `setup_url`. If scopes are insufficient, give the returned `request_scopes_url`. Never ask the user to paste the provider token into the Sprite.
+- `connected`: For a private network, use the private hostname in `usage_snippet`. For HTTP, use `gateway_base_url` and the provider path from that snippet.
+- `restricted`: Give the user `manage_url` and `access_reason` and wait for access.
+- `available`: Relay the setup link or dashboard instructions and repeat discovery after setup. The credential stays off the Sprite.
+- `none`: Follow `next_step`; for a suggested Custom API connector provide the base URL and auth header name, not a key.
 
 ## Calling a connector
 
-The gateway URL has this form:
+For HTTP path examples, query the guest bridge, not the organization API:
 
-```text
-https://api.sprites.dev/v1/gateway/<provider>/<connection-id>/<provider-path>
+```bash
+curl -sS 'http://sprite.internal/v1/gateway/list?provider=<provider>'
 ```
 
 Do not add the provider's authorization header. The gateway authenticates the calling Sprite and attaches the stored credential after evaluating connector access policy.
 
-Treat `403` as a policy or endpoint restriction, and `401` as evidence the call did not originate from a valid Sprite. Do not weaken policy automatically.
+Never ask the user to paste a provider key into the Sprite or put one in a file or service environment when a connector can hold it. Respect policy denials.

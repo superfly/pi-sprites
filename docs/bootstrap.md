@@ -58,6 +58,8 @@ Project configuration is ignored until Pi trusts the project. Bootstrap also che
 
 Bootstrap clones a Git repository; it does not upload local files or uncommitted changes. If the destination already contains a `.git` directory, it does not fetch, pull, reset, or replace the checkout. A configured branch is checked out, but convergence intentionally avoids destructive synchronization.
 
+Only [retained CI](./ci.md) requests a Git refresh before setup. Ordinary bootstrap and workers keep the existing checkout behavior.
+
 Setup commands run every time bootstrap runs. Make them safe to repeat.
 
 ## Example

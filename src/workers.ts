@@ -1,9 +1,13 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { ExecError, type Sprite } from "@fly/sprites";
 import { bootstrapSprite } from "./bootstrap.js";
-import { parsePositiveInteger, sanitizeName } from "./config.js";
+import { automationName, parsePositiveInteger } from "./config.js";
 import { runtime } from "./runtime.js";
 import type { WorkerResult } from "./types.js";
+
+export function workerPrefix(): string {
+  return automationName(runtime.config.workers?.namePrefix || "pi-worker", runtime.localCwd, { kind: "worker" });
+}
 
 async function runShell(sprite: Sprite, remoteCwd: string, task: string): Promise<WorkerResult> {
   try {
@@ -51,22 +55,23 @@ export async function runWorkers(
   }
   const count = Math.min(tasks.length, Math.min(16, parsePositiveInteger(requestedCount ?? runtime.config.workers?.count, 2)));
   const remoteCwd = runtime.remoteCwd;
-  const prefix = runtime.config.workers?.namePrefix || "pi-worker";
-  const project = sanitizeName(runtime.localCwd.split("/").pop() || "project");
+  const base = workerPrefix();
   const targets: Array<{ sprite: Sprite; remoteCwd: string }> = [];
 
   for (let index = 0; index < count; index++) {
-    const name = sanitizeName(`${prefix}-${project}-${index + 1}`);
+    const name = `${base}-${index + 1}`;
     const target = await bootstrapSprite(pi, name, projectTrusted, remoteCwd);
     targets.push({ sprite: target.sprite, remoteCwd: target.remoteCwd });
   }
 
-  const results = await Promise.all(tasks.map((task, index) => {
-    const target = targets[index % targets.length];
-    if (!target) throw new Error("No worker Sprite was provisioned.");
-    return mode === "agent"
-      ? runAgent(target.sprite, target.remoteCwd, task, agentCommand as string)
-      : runShell(target.sprite, target.remoteCwd, task);
+  const results: WorkerResult[] = [];
+  await Promise.all(targets.map(async (target, offset) => {
+    for (let index = offset; index < tasks.length; index += targets.length) {
+      const task = tasks[index]!;
+      results[index] = mode === "agent"
+        ? await runAgent(target.sprite, target.remoteCwd, task, agentCommand as string)
+        : await runShell(target.sprite, target.remoteCwd, task);
+    }
   }));
 
   const cleanup = runtime.config.workers?.cleanup || "never";

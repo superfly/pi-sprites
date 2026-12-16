@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { homedir } from "node:os";
 import { spawn } from "node:child_process";
 
 const port = Number(process.env.PORT || "43120");
@@ -7,7 +8,7 @@ const secret = process.env.PI_SPRITES_RPC_SECRET;
 const piCommand = process.env.PI_COMMAND || "pi";
 const piArgs = process.env.PI_ARGS
   ? JSON.parse(process.env.PI_ARGS)
-  : ["--mode", "rpc", "--session-dir", process.env.PI_SESSION_DIR || "/home/sprite/.pi/sessions"];
+  : ["--mode", "rpc", "--session-dir", process.env.PI_SESSION_DIR || `${homedir()}/.pi/sessions`];
 
 const child = spawn(piCommand, piArgs, { stdio: ["pipe", "pipe", "inherit"] });
 const pending = new Map();

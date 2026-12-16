@@ -52,8 +52,8 @@ Cleanup is at the end. Nothing here enables public URLs or copies credentials.
 | 1.1 | `/sprite status` | Reports the current mode. With no global `sprite` configured, this is local mode with no selection. |
 | 1.2 | `/sprite list` | Lists your Sprites (or empty). Confirms auth works. |
 | 1.3 | `/sprite new pi-sprites-test` | Creates and selects the Sprite. Its initial `remoteCwd` is derived from the local project unless configured. |
-| 1.4 | `/sprite-use pi-sprites-test /workspace/pi-sprites-test` | Selects an explicit test working directory. |
-| 1.5 | `!mkdir -p /workspace/pi-sprites-test` then `!pwd` | Creates the workspace and prints `/workspace/pi-sprites-test` from the **remote** Sprite. |
+| 1.4 | `/sprite-use pi-sprites-test /` then `!sudo -n mkdir -p /workspace && sudo -n mkdir /workspace/pi-sprites-test && sudo -n chown "$(id -u):$(id -g)" /workspace/pi-sprites-test` | Starts from an existing remote directory and creates a fresh workspace for the Sprite user. |
+| 1.5 | `/sprite-use pi-sprites-test /workspace/pi-sprites-test` then `!test -w . && pwd` | Confirms that the remote workspace is writable and prints `/workspace/pi-sprites-test`. |
 | 1.6 | Ask Pi to write a file `hello.txt` with some text | The `write` tool creates the file remotely. |
 | 1.7 | Ask Pi to read `hello.txt` and list the directory | The `read` and `ls` tools show the remote file. |
 | 1.8 | `/sprite-local` then `!pwd` | Returns to your **local** machine's cwd. |
@@ -134,11 +134,11 @@ without project trust, and does not change your active selection by itself.
 
 | Step | Action | Expect |
 |---|---|---|
-| 6.1 | `/sprite-ci` | Provisions `pi-ci-<project>-<branch>`, bootstraps it, runs `ci.command` (default `npm test`). |
+| 6.1 | `/sprite-ci` | Provisions `pi-ci-<project>-<branch>-<digest>`, bootstraps it, runs `ci.command` (default `npm test`). |
 | 6.2 | Observe result | Output shows exit status. On failure, a diagnostic checkpoint is created. |
 | 6.3 | `/sprite-ci npm run lint` (or a passing command) | Runs a custom command. |
 | 6.4 | `/sprite status` | Confirms your **active** Sprite is unchanged — CI used a separate handle. |
-| 6.5 | `/sprite-use pi-ci-<project>-<branch>` | Optionally inspect the retained CI environment. |
+| 6.5 | `/sprite-use <reported-ci-name>` | Optionally inspect the retained CI environment. |
 
 **Pass criteria:** CI runs against its own Sprite, retains by default, keeps a
 failure checkpoint, and never redirects your current routing target.
@@ -179,11 +179,7 @@ separate platform setting and is not part of this plan.)
 
 ## 9. Model-tool activation (optional)
 
-With `toolActivation: "auto"` (default): ask the model to do something requiring
-a `sprite_*` tool while in local mode — it should **not** have them. Select a
-Sprite, ask again — the eight `sprite_*` tools become available. `/sprite-local`
-deactivates them. Set `"always"` in trusted config to expose them before
-selection.
+With `toolActivation: "auto"` outside S2, verify that only `sprite_manage` is active among the package tools. Ask “Connect to my demo-app Sprite and check the app in a browser” using a real test Sprite name. Verify selection succeeds before remote browser work and that no local Chrome tool runs. Try an unknown name and verify Pi reports the failure without working elsewhere. After selection expect all eight tools; after `/sprite-local` expect only `sprite_manage`. Inside S2 expect all eight in auto mode. Check `off` exposes none and `always` exposes all enabled tools.
 
 ---
 
@@ -203,7 +199,7 @@ environment.
 
 ```text
 /sprite destroy pi-sprites-test        # confirm
-/sprite destroy pi-ci-<project>-<branch>
+/sprite destroy <reported-ci-name>
 /sprite-workers status                 # note worker names, destroy each
 ```
 

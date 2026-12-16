@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import type { PiSpritesConfig, RuntimeOverrides } from "./types.js";
 
 export const DEFAULT_CONFIG: Required<Pick<PiSpritesConfig, "mode" | "tokenEnv">> & PiSpritesConfig = {
@@ -213,6 +214,18 @@ export function sanitizeName(value: string): string {
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 48);
+}
+
+export function automationName(prefix: string, cwd: string, scope: { kind: "ci"; branch: string | undefined } | { kind: "worker" }): string {
+  const project = resolve(cwd);
+  const digest = createHash("sha256").update(JSON.stringify([prefix, project, scope.kind, scope.kind === "ci" ? scope.branch : null]))
+    .digest("hex").slice(0, 12);
+  const label = `${prefix}-${basename(project) || "project"}`;
+  const branch = scope.kind === "ci" ? `-${scope.branch === undefined ? "workspace" : scope.branch || "detached"}` : "";
+  // Only truncate the readable label; workers also need room for "-16".
+  const limit = 48 - digest.length - 1 - (scope.kind === "worker" ? 3 : 0);
+  const stem = sanitizeName(label + branch).slice(0, limit).replace(/-$/, "");
+  return `${stem || scope.kind}-${digest}`;
 }
 
 export function parsePositiveInteger(value: unknown, fallback: number): number {

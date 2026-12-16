@@ -16,7 +16,7 @@ Checkpoints include the filesystem, installed packages, configuration, and on-di
 - `/sprite-checkpoint` creates a checkpoint and remembers its ID for this Pi session.
 - `/sprite-checkpoints` lists checkpoints newest first.
 - `/sprite-restore` restores a specific checkpoint after confirmation.
-- `/sprite-undo` restores the latest checkpoint created by this extension in the current session, also after confirmation.
+- `/sprite-undo` restores the latest checkpoint created by this extension for the current target after confirmation. Switching targets clears undo history. Inside S2, use `local_id` (for example `v12`) for `/sprite-restore`. Pi also resolves a full `cp:…` ID against the current guest's checkpoint list. For remote SDK targets use the ID as listed.
 
 A selected Sprite is required unless Pi itself is running inside a Sprite, where the extension uses `sprite-env`.
 

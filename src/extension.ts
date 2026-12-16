@@ -15,13 +15,17 @@ export const SPRITE_TOOL_NAMES = new Set([
 
 export function syncSpriteTools(pi: ExtensionAPI): void {
   const active = pi.getActiveTools();
-  runtime.captureSpriteToolBaseline(active, SPRITE_TOOL_NAMES);
-  const desired = runtime.desiredSpriteTools();
   const next = active.filter((name) => !SPRITE_TOOL_NAMES.has(name));
-  for (const name of desired) next.push(name);
-  const unique = [...new Set(next)];
-  if (unique.length !== active.length || unique.some((name, index) => name !== active[index])) {
-    pi.setActiveTools(unique);
+  const mode = runtime.config.toolActivation;
+  if (mode !== "off") {
+    // A resumed transcript can omit tools that auto mode previously deactivated.
+    const all = !runtime.selectionFailure && (mode === "always" || runtime.remoteEnabled() || runtime.insideSprite);
+    for (const { name, exposure } of pi.getAllTools()) {
+      if (exposure !== "hidden" && SPRITE_TOOL_NAMES.has(name) && (all || name === "sprite_manage")) next.push(name);
+    }
+  }
+  if (next.length !== active.length || next.some((name, index) => name !== active[index])) {
+    pi.setActiveTools(next);
   }
 }
 

@@ -17,7 +17,9 @@ The services extension manages long-running processes through the Sprite service
 /sprite-service reconcile
 ```
 
-The short `create` command uses the selected `remoteCwd` as the service directory. Use project configuration or the model tool when a service needs environment variables, dependencies, or an HTTP port. Delete asks for confirmation and removes the service definition; logs remain on disk.
+Inside S2, when Pi is not routing remotely, these commands and `sprite_service` use `sprite-env services` on the current Sprite. No Sprite selection or API token is needed. `list` and `get` show the desired state and available addresses, not process arguments or environment variables. Use `logs` for output; guest creation does not stream logs or use `duration`.
+
+The short `create` command uses Pi's working directory in the guest and `remoteCwd` on a selected remote Sprite. Use project configuration or the model tool when a service needs environment variables, dependencies, or an HTTP port. S2 splits `--env` on commas, so Pi rejects commas in guest service environment keys and values before invoking the CLI. This restriction does not apply to command arguments or remote SDK targets. Delete asks for confirmation and removes the service definition; logs remain on disk.
 
 ## Declaring services
 
@@ -61,4 +63,4 @@ Services live under `bootstrap.services` because bootstrap reconciles them as pa
 /sprite-service restart web
 ```
 
-This extension operates on the selected or configured Sprite and does not itself select one.
+Outside guest mode this extension uses the SDK on the selected or configured Sprite and does not itself select one.

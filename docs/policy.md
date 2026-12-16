@@ -2,6 +2,10 @@
 
 The policy extension inspects and changes a Sprite's outbound network, Linux privilege, and memory resource policies.
 
+Inside S2, when Pi is not routing remotely, `/sprite-policy` and `sprite_policy` use `sprite-env policy` on the current Sprite without a selection or API token. Network and privilege policy changes are subject to runtime permissions. Resource policies are unsupported: `show` and tool `get` report this alongside the other groups, and `apply` and `apply_config` reject any configuration containing `policy.resources` before making changes. Omit `resources` from the example below for guest use.
+
+Outside guest mode the extension uses the SDK on the selected Sprite.
+
 ## Commands
 
 ```text
@@ -13,7 +17,7 @@ The policy extension inspects and changes a Sprite's outbound network, Linux pri
 /sprite-policy unrestricted
 ```
 
-- `show` prints all three policy groups.
+- `show` prints all supported policy groups.
 - `allow` and `deny` append a domain rule unless the exact rule already exists.
 - `defaults` adds the Sprites development-default rule set.
 - `apply` replaces configured policy groups with values from `.pi/sprites.json`.

@@ -2,15 +2,18 @@ import type { ExtensionAPI, ExtensionContext, ToolCallEvent } from "@earendil-wo
 import { Type } from "typebox";
 import { splitArgs } from "../src/args.js";
 import { registerRuntimeLifecycle } from "../src/extension.js";
+import { guest } from "../src/guest.js";
 import { collectEvents, errorMessage, textResult } from "../src/output.js";
 import { runtime } from "../src/runtime.js";
 
 function checkpointTargetAvailable(): boolean {
-  return runtime.remoteEnabled() || runtime.insideSprite;
+  return runtime.remoteEnabled() || runtime.localGuest();
 }
 
 async function createCheckpoint(pi: ExtensionAPI, comment: string): Promise<string> {
-  if (runtime.selectedName) {
+  const target = runtime.selectedName;
+  let id: string;
+  if (target) {
     const sprite = runtime.sprite();
     const before = new Set((await sprite.listCheckpoints()).map((item) => item.id));
     await collectEvents(await sprite.createCheckpoint(comment));
@@ -18,17 +21,15 @@ async function createCheckpoint(pi: ExtensionAPI, comment: string): Promise<stri
       .filter((item) => !before.has(item.id))
       .sort((a, b) => b.createTime.getTime() - a.createTime.getTime())[0];
     if (!created) throw new Error("Checkpoint completed but its id was not returned by the API.");
-    runtime.lastCheckpoint = created.id;
-    return created.id;
-  }
-  if (runtime.insideSprite) {
-    const result = await pi.exec("sprite-env", ["checkpoints", "create", "--comment", comment]);
-    if (result.code !== 0) throw new Error(result.stderr || result.stdout || "Checkpoint creation failed");
-    const id = result.stdout.match(/\b(?:v\d+|auto-[A-Za-z0-9_-]+)\b/)?.[0] || "created";
-    runtime.lastCheckpoint = id;
-    return id;
-  }
-  throw runtime.selectionError();
+    id = created.id;
+  } else if (runtime.localGuest()) {
+    const result = JSON.parse(await guest(pi, "checkpoint", "create", "--comment", comment));
+    id = result.drives?.[0]?.local_id;
+    if (typeof id !== "string" || !id) throw new Error("sprite-env returned no local checkpoint ID.");
+  } else throw runtime.selectionError();
+  if (target !== runtime.selectedName) throw new Error("Sprite changed while checkpointing.");
+  runtime.lastCheckpoint = id;
+  return id;
 }
 
 async function listCheckpoints(pi: ExtensionAPI): Promise<string> {
@@ -41,12 +42,19 @@ async function listCheckpoints(pi: ExtensionAPI): Promise<string> {
         .join("\n")
       : "No checkpoints found.";
   }
-  if (runtime.insideSprite) {
-    const result = await pi.exec("sprite-env", ["checkpoints", "list"]);
-    if (result.code !== 0) throw new Error(result.stderr || "Unable to list checkpoints");
-    return result.stdout.trim() || "No checkpoints found.";
+  if (runtime.localGuest()) {
+    return guest(pi, "checkpoint", "list");
   }
   throw runtime.selectionError();
+}
+
+async function guestCheckpointId(pi: ExtensionAPI, id: string): Promise<string> {
+  if (!id.startsWith("cp:")) return id;
+  // Resolve against this guest rather than stripping the volume from an unrelated ID.
+  const { checkpoints } = JSON.parse(await listCheckpoints(pi));
+  const checkpoint = checkpoints.find((item: { id: string }) => item.id === id);
+  if (!checkpoint?.local_id) throw new Error(`Checkpoint ${id} not found on this Sprite.`);
+  return checkpoint.local_id;
 }
 
 async function restoreCheckpoint(pi: ExtensionAPI, id: string): Promise<void> {
@@ -55,9 +63,8 @@ async function restoreCheckpoint(pi: ExtensionAPI, id: string): Promise<void> {
     await collectEvents(await runtime.sprite().restoreCheckpoint(id));
     return;
   }
-  if (runtime.insideSprite) {
-    const result = await pi.exec("sprite-env", ["checkpoints", "restore", id]);
-    if (result.code !== 0) throw new Error(result.stderr || result.stdout || "Restore failed");
+  if (runtime.localGuest()) {
+    await guest(pi, "checkpoint", "restore", await guestCheckpointId(pi, id));
     return;
   }
   throw runtime.selectionError();
@@ -74,7 +81,7 @@ function mutatesState(event: ToolCallEvent): boolean {
 
 export default function checkpointExtension(pi: ExtensionAPI): void {
   registerRuntimeLifecycle(pi);
-  let checkpointedThisTurn = false;
+  let checkpointedTarget: string | undefined;
   let pending: Promise<string> | undefined;
   let turnIndex = 0;
 
@@ -145,26 +152,29 @@ export default function checkpointExtension(pi: ExtensionAPI): void {
       }
       if (params.action === "list") return textResult(await listCheckpoints(pi));
       if (!params.id) throw new Error("id is required for get");
-      if (!runtime.selectedName) throw new Error("get requires a remotely selected Sprite");
+      if (runtime.localGuest()) {
+        return textResult(await guest(pi, "checkpoint", "get", await guestCheckpointId(pi, params.id)));
+      }
       return textResult(JSON.stringify(await runtime.sprite().getCheckpoint(params.id), null, 2));
     },
   });
 
   pi.on("turn_start", (event) => {
     turnIndex = event.turnIndex;
-    checkpointedThisTurn = false;
+    checkpointedTarget = undefined;
     pending = undefined;
   });
 
   pi.on("tool_call", async (event, ctx) => {
     runtime.ensureConfigured(ctx.cwd, ctx.isProjectTrusted());
     const mode = runtime.config.checkpoint?.mode || "risky";
-    if (mode === "off" || checkpointedThisTurn || !checkpointTargetAvailable()) return;
+    const target = runtime.status();
+    if (mode === "off" || checkpointedTarget === target || !checkpointTargetAvailable()) return;
     if (mode === "risky" && !mutatesState(event)) return;
     pending ??= createCheckpoint(pi, `Pi turn ${turnIndex}: before ${event.toolName}`);
     try {
       await pending;
-      checkpointedThisTurn = true;
+      checkpointedTarget = target;
     } catch (error) {
       return { block: true, reason: `Could not create safety checkpoint: ${errorMessage(error)}` };
     } finally {

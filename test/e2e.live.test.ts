@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { SpritesClient, type Sprite } from "@fly/sprites";
-import { bootstrapSprite } from "../src/bootstrap.js";
+import { bootstrapSprite, ensureRemoteDir } from "../src/bootstrap.js";
 import { collectEvents } from "../src/output.js";
 import { applyPolicies } from "../src/policy.js";
 import {
@@ -86,7 +86,7 @@ test("live e2e", { skip: !enabled || !token ? "set PI_SPRITES_E2E=1 and SPRITES_
       waitForCapacity: true,
       labels: [E2E_LABEL],
     });
-    await sprite.execFile("mkdir", ["-p", REMOTE_CWD]);
+    await ensureRemoteDir(sprite, REMOTE_CWD);
     const found = await client.getSprite(runId);
     assert.equal(found.name, runId);
   });

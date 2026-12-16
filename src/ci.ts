@@ -1,13 +1,13 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { ExecError } from "@fly/sprites";
-import { sanitizeName } from "./config.js";
+import { automationName, sanitizeName } from "./config.js";
 import { bootstrapSprite } from "./bootstrap.js";
 import { collectEvents } from "./output.js";
 import { runtime } from "./runtime.js";
 
-async function currentBranch(pi: ExtensionAPI): Promise<string> {
+async function currentBranch(pi: ExtensionAPI): Promise<string | undefined> {
   const result = await pi.exec("git", ["branch", "--show-current"], { cwd: runtime.localCwd });
-  return result.code === 0 ? result.stdout.trim() || "detached" : "workspace";
+  return result.code === 0 ? result.stdout.trim() : undefined;
 }
 
 export interface CiRunResult {
@@ -27,12 +27,11 @@ export async function runCi(
   projectTrusted = runtime.projectTrusted,
 ): Promise<CiRunResult> {
   const targetCwd = runtime.remoteCwd;
-  const branch = await currentBranch(pi);
+  const branch = runtime.config.bootstrap?.branch || await currentBranch(pi);
   const prefix = runtime.config.ci?.namePrefix || "pi-ci";
-  const project = sanitizeName(runtime.localCwd.split("/").pop() || "project");
-  const name = sanitizeName(nameOverride || `${prefix}-${project}-${branch}`);
+  const name = nameOverride ? sanitizeName(nameOverride) : automationName(prefix, runtime.localCwd, { kind: "ci", branch });
   const command = commandOverride || runtime.config.ci?.command || "npm test";
-  const target = await bootstrapSprite(pi, name, projectTrusted, targetCwd);
+  const target = await bootstrapSprite(pi, name, projectTrusted, targetCwd, { branch });
   const { sprite, remoteCwd, report } = target;
 
   const result = await sprite.exec(command, { cwd: remoteCwd, maxBuffer: 32 * 1024 * 1024 }).catch((error: unknown) => {

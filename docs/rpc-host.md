@@ -1,6 +1,6 @@
 # Durable Pi RPC host
 
-The RPC-host extension installs Pi RPC mode as a managed Sprite service. It provides a durable remote agent process that can be reached through a local TCP proxy or, when explicitly configured, the Sprite's HTTP routing.
+The RPC-host extension installs Pi RPC mode as a managed Sprite service under the remote user's home directory. A local TCP proxy or explicitly configured HTTP service provides access. S2 can stop an idle Sprite even with services installed. On wake the service starts a new process. Session files persist under `$HOME/.pi/sessions`, but in-flight requests and live connections do not.
 
 ## Commands
 

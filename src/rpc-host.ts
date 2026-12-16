@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
+import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Sprite } from "@fly/sprites";
 import { collectEvents } from "./output.js";
 import { runtime } from "./runtime.js";
 
-const REMOTE_SCRIPT = "/home/sprite/.local/share/pi-sprites/pi-rpc-host.mjs";
 const SERVICE_NAME = "pi-rpc-host";
 
 export async function installRpcHost(sprite: Sprite): Promise<string[]> {
@@ -25,9 +25,13 @@ export async function installRpcHost(sprite: Sprite): Promise<string[]> {
   }
 
   const script = await readFile(fileURLToPath(new URL("../runtime/pi-rpc-host.mjs", import.meta.url)), "utf8");
+  const home = String((await sprite.execFile("printenv", ["HOME"])).stdout).trim();
+  if (!posix.isAbsolute(home)) throw new Error("Sprite HOME must be an absolute path.");
+  const dir = posix.join(home, ".local/share/pi-sprites");
+  const remoteScript = posix.join(dir, "pi-rpc-host.mjs");
   const fs = sprite.filesystem("/");
-  await fs.mkdir("/home/sprite/.local/share/pi-sprites", { recursive: true });
-  await fs.writeFile(REMOTE_SCRIPT, script, { mode: 0o755 });
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(remoteScript, script, { mode: 0o755 });
 
   const existing = await sprite.listServices();
   if (existing.some((service) => service.name === SERVICE_NAME)) {
@@ -36,10 +40,11 @@ export async function installRpcHost(sprite: Sprite): Promise<string[]> {
 
   const stream = await sprite.createService(SERVICE_NAME, {
     cmd: "node",
-    args: [REMOTE_SCRIPT],
+    args: [remoteScript],
     dir: runtime.remoteCwd,
     env: {
       PORT: String(port),
+      PI_SESSION_DIR: posix.join(home, ".pi/sessions"),
       PI_COMMAND: piCommand,
       ...(secret && { PI_SPRITES_RPC_SECRET: secret }),
     },

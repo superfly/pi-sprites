@@ -41,7 +41,7 @@ Node.js 24 or later is required by the Sprites SDK.
 
 ## Authentication
 
-Set a Sprites access token in the local environment running Pi:
+For SDK operations, set a Sprites access token in the local environment running Pi. Inside S2, guest checkpoints, services, and network and privilege policy commands use `sprite-env` without this token.
 
 ```bash
 export SPRITES_TOKEN='...'
@@ -57,7 +57,9 @@ export SPRITES_TOKEN='...'
 /sprite-bootstrap
 ```
 
-Once selected, Pi's normal `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls`, and `!` commands operate in the remote workspace. Return to local tools with:
+From a local Pi session you can also ask “Connect to my demo-app Sprite and inspect the app.” Pi can select that environment before starting work. For explicit routing, run `/sprite-use demo-app` with the optional workspace path.
+
+Once selected, Pi's normal `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls`, and `!` commands operate in the remote workspace. Registered skill files stay readable on the Pi host. Third-party browser tools stay on their original host, so Pi gets instructions to run browser work through the target's shell. Return to local tools with:
 
 ```text
 /sprite-local
@@ -82,7 +84,7 @@ pi --sprite pi-my-project --sprite-cwd /workspace/my-project
 | [Worker pool](./docs/workers.md) | `/sprite-workers`, `sprite_workers` |
 | [Durable Pi RPC host](./docs/rpc-host.md) | `/sprite-rpc`, `sprite_rpc_host` |
 
-The extensions are separate manifest resources. Each feature module initializes configuration and session cleanup independently, so package filters can disable modules that a project does not need. Keep `core.ts` enabled for native tool routing and interactive Sprite selection; the other modules can target a Sprite declared in configuration without loading core. Checkpoints additionally support Pi running inside a Sprite through `sprite-env`.
+Keep `core.ts` enabled for native tool routing and interactive selection. Other extensions load independently and can use a configured Sprite without core. For model-guided CI and worker tasks, use `/sprite-ci-report` and `/sprite-worker-plan`. The direct commands remain `/sprite-ci` and `/sprite-workers`.
 
 See the [extension guide](./docs/README.md) for prerequisites, configuration, command syntax, model-tool behavior, examples, and safety notes for every module. These are ordinary package documentation files rather than Pi prompt or skill resources, so reading them does not add them to model context.
 
@@ -103,7 +105,7 @@ The major sections are:
 
 Project configuration is ignored until Pi trusts the project, and its shape is validated before use. Bootstrap additionally refuses to execute configured shell commands without active project trust. It uses the project's existing `origin` URL when `bootstrap.repository` is omitted and never uploads an uncommitted local working tree implicitly.
 
-With the default `toolActivation: "auto"`, commands remain available but the eight `sprite_*` LLM tools are inactive while Pi is using local tools. Selecting a Sprite activates the package tools; `/sprite-local` deactivates them again. Set `toolActivation` to `"always"` in trusted configuration when the model should be able to provision CI or workers before a Sprite is selected.
+With `toolActivation: "auto"`, Pi offers `sprite_manage` before selection. The other seven tools activate when routing remotely or running inside a Sprite. Set `"always"` to expose them all before selection or `"off"` for slash commands only.
 
 ## Checkpoints
 
@@ -178,7 +180,7 @@ npm run check
 npm run pack:check
 ```
 
-The package depends on [`@fly/sprites`](https://www.npmjs.com/package/@fly/sprites) for all Sprites transport and API operations, and uses Pi's public extension operation interfaces for native tool routing.
+The package uses [`@fly/sprites`](https://www.npmjs.com/package/@fly/sprites) for remote operations, `sprite-env` for S2 guest operations, and Pi's public extension interfaces for native tool routing.
 
 Live tests create real Sprites and require an explicit token:
 

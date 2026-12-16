@@ -8,7 +8,7 @@ In order, bootstrap:
 
 1. Chooses a Sprite name from the command argument, current user selection, configured `sprite`, or `pi-<project-name>`.
 2. Creates that Sprite when it does not exist, otherwise reuses it.
-3. Creates `remoteCwd` and checks that the Sprite user can enter and write to it. If ordinary creation fails under a protected parent such as `/workspace`, bootstrap tries passwordless `sudo` and changes ownership only on the newly created directory. For an existing unwritable workspace, fix its permissions or choose another `remoteCwd`.
+3. Creates `remoteCwd` and checks that the Sprite user can enter and write to it. If ordinary creation fails under a protected parent such as `/workspace`, bootstrap tries passwordless `sudo` and changes ownership only on the newly created directory. If that ownership change fails, bootstrap tries to remove the new directory with `rmdir` so you can retry. It leaves nonempty directories alone. For an existing unwritable workspace, fix its permissions or choose another `remoteCwd`.
 4. Clones `bootstrap.repository` when the directory has no `.git`. If omitted, it uses the local checkout's `origin` URL when available.
 5. Checks out `bootstrap.branch` when configured.
 6. Runs each trusted `bootstrap.commands` shell string in `remoteCwd`.

@@ -306,12 +306,17 @@ export default function coreExtension(pi: ExtensionAPI): void {
     }
   });
 
+  const hostBrowserTool = /puppeteer|playwright|browser|chrome|chromium|(?:^|[^a-z0-9])cdp(?:$|[^a-z0-9])/i;
+  let spriteRequest = false;
   pi.on("tool_call", (event) => {
     if (selectionCall && event.toolCallId !== selectionCall) {
       return { block: true, reason: "Send Sprite selection or creation alone. Wait for success before working." };
     }
     if (runtime.selectionFailure && event.toolName !== "sprite_manage") {
       return { block: true, reason: runtime.selectionFailure };
+    }
+    if ((spriteRequest || runtime.remoteEnabled()) && hostBrowserTool.test(event.toolName)) {
+      return { block: true, reason: "This host browser tool does not follow Sprite routing. Use bash inside the requested Sprite after confirming the target." };
     }
   });
 
@@ -335,7 +340,9 @@ export default function coreExtension(pi: ExtensionAPI): void {
   }
 
   let initialTarget: string;
-  pi.on("before_agent_start", ({ systemPromptOptions }) => {
+  pi.on("before_agent_start", (event) => {
+    const { systemPromptOptions } = event;
+    spriteRequest = "prompt" in event && /\bsprites?\b/i.test(event.prompt);
     initialTarget = runtime.status();
     if (runtime.remoteEnabled()) systemPromptOptions.cwd = runtime.remoteCwd;
     systemPromptOptions.sections.pi_sprites = routingGuidance();

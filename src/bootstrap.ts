@@ -26,7 +26,10 @@ const ENSURE_DIR_SCRIPT = `set -e
 if ! mkdir -p -- "$1" 2>/dev/null; then
   sudo -n mkdir -p -- "$(dirname -- "$1")"
   sudo -n mkdir -- "$1"
-  sudo -n chown -h -- "$(id -u):$(id -g)" "$1"
+  if ! sudo -n chown -h -- "$(id -u):$(id -g)" "$1"; then
+    sudo -n rmdir -- "$1"
+    exit 1
+  fi
 fi
 test -d "$1" && test -w "$1" && test -x "$1"`;
 

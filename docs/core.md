@@ -10,9 +10,11 @@ After `/sprite-use` or `/sprite-new`, these normal Pi operations target `remoteC
 - interactive `!` shell commands
 - the structured `cwd` section of the agent's system prompt on the next request
 
-Pi still reads exact registered skill paths on the host. Browser extensions such as Puppeteer keep their own execution context. For browser work in a Sprite, use the routed shell to run automation there. This is guidance for the model, not a sandbox for third-party extensions.
+Pi still reads exact registered skill paths on the host. Browser extensions keep their own execution context. Pi blocks model calls to tools named for Puppeteer, Playwright, browsers, Chrome, Chromium or CDP while a remote Sprite is selected. The same guard applies before selection for a request mentioning the word `Sprite` or `Sprites`, regardless of case. To browse locally, return to local mode and start a separate request without those words.
 
-Pi blocks other tool calls in a response that selects or creates a Sprite, even calls ordered before selection. Before the model requests selection, routing relies on instructions: Pi does not infer a target from natural language. If selection or creation fails, only status and listing remain available to the model. Run `/sprite-use <name>`, `/sprite-new <name>` or `/sprite-local` yourself to resume. The previous target is no longer active.
+The guard checks tool names. It cannot identify arbitrary aliases or browser commands inside a local shell. For browser work in a Sprite, select it first with `/sprite-use <name>` and run automation through the routed shell.
+
+Pi blocks other tool calls in a response that selects or creates a Sprite, even calls ordered before selection. A mention alone never switches the workspace. If selection or creation fails, only status and listing remain available to the model. Run `/sprite-use <name>`, `/sprite-new <name>` or `/sprite-local` yourself to resume. The previous target is no longer active.
 
 Switching targets clears undo history and resets the directory to the configured `remoteCwd` or the project default unless you supply a new path. When a Pi session starts, resumes, forks, or is replaced, transient selection resets and configuration is reapplied; a configured `sprite` may therefore become selected again. Open proxies and last-checkpoint state are cleared between sessions.
 

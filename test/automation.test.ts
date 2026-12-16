@@ -64,16 +64,18 @@ test("workspace creation retries with noninteractive sudo only when needed", asy
 test "$1" = -n || exit 1
 shift
 echo "$@" >> "$LOG"
-test "$DENY" = no || exit 1
+test "$DENY" != "$1" || exit 1
 PATH=/usr/bin:/bin exec "$@"
 `, { mode: 0o755 });
   env.PATH = `${root}:/usr/bin:/bin`;
   env.LOG = log;
   const run = () => bootstrapSprite(pi, "workspace", true, workspace);
-  env.DENY = "yes";
-  await assert.rejects(run(), /choose a writable remoteCwd/);
-  assert.equal(existsSync(workspace), false);
-  env.DENY = "no";
+  for (const command of ["mkdir", "chown"]) {
+    env.DENY = command;
+    await assert.rejects(run(), /choose a writable remoteCwd/);
+    assert.equal(existsSync(workspace), false, `workspace left behind after denied ${command}`);
+  }
+  delete env.DENY;
   await run();
   writeFileSync(join(workspace, "marker"), "ok");
   assert.ok(readFileSync(log, "utf8").includes(`chown -h -- ${process.getuid!()}:${process.getgid!()} ${workspace}`));

@@ -57,7 +57,7 @@
     "@earendil-works/pi-coding-agent": "^1.11.0",
     "@types/node": "^24.19.5",
     "tsx": "^4.23.16",
-    "typebox": "^1.4.9",
+    "typebox": "^1.4.10",
     "typescript": "^5.9.3"
   },
   "pi": {

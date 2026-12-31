@@ -9,18 +9,14 @@ First-class [Sprites](https://sprites.dev) environments for the [Pi coding agent
 
 ## Install
 
-`pi-sprites` is not published to npm. Until the first npm release, install it
-directly from GitHub (the repository must be public or your Git client must
-already have access):
+```bash
+pi install npm:@flydotio/pi-sprites
+```
+
+Before the first npm release, install it directly from GitHub:
 
 ```bash
 pi install git:github.com/superfly/pi-sprites
-```
-
-After `pi-sprites` is published to npm:
-
-```bash
-pi install npm:pi-sprites
 ```
 
 For development from this checkout:

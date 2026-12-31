@@ -1,33 +1,32 @@
-# Future npm releases
+# npm releases
 
-`pi-sprites` is not currently published to npm, and this repository does not contain an active npm publishing workflow. Until maintainers announce otherwise, install directly from GitHub; while the repository is not public, this requires existing GitHub access.
+`pi-sprites` is published to npm as [`@flydotio/pi-sprites`](https://www.npmjs.com/package/@flydotio/pi-sprites). The `pi-package` keyword in `package.json` is what lists it in the [pi.dev package catalog](https://pi.dev/packages).
 
 ```bash
-pi install git:github.com/superfly/pi-sprites
+pi install npm:@flydotio/pi-sprites
 ```
 
-## Deferred setup checklist
+Releases are published by `.github/workflows/publish.yml` when a GitHub release is published. The workflow authenticates with npm trusted publishing (OIDC), so there is no npm token in this repository.
 
-When npm publishing becomes available, a package owner should:
+## First release
 
-1. Make this GitHub repository public.
-2. From a clean, reviewed `main` checkout, run `npm ci`, `npm run check`, and `npm run pack:check`.
-3. Confirm ownership of the intended unscoped `pi-sprites` npm name and perform the initial public publish through the approved Fly.io npm account.
-4. Add a reviewed `.github/workflows/publish.yml` that validates the release tag, runs checks, and invokes `npm publish` with OIDC permissions.
-5. In the npm package settings, configure a GitHub Actions trusted publisher with:
+The `@flydotio` npm scope is owned by the Fly.io npm organization. Trusted publishing can only be configured on a package that already exists, so the first version is published by hand:
+
+1. From a clean, reviewed `main` checkout, run `npm ci`, `npm run check`, and `npm run pack:check`.
+2. As a member of the `flydotio` npm organization, run `npm publish --access public`.
+3. In the npm package settings for `@flydotio/pi-sprites`, configure a GitHub Actions trusted publisher with:
    - organization: `superfly`
    - repository: `pi-sprites`
    - workflow filename: `publish.yml`
-   - allowed action: `npm publish`
-6. Remove or restrict traditional npm automation tokens after the trusted publisher succeeds.
+4. Under the package's publishing access settings, require two-factor authentication and disallow tokens, so only the trusted publisher can release.
 
-Do not add an `NPM_TOKEN` secret to this repository. Trusted publishing automatically attaches npm provenance when both the repository and package are public.
+Do not add an `NPM_TOKEN` secret to this repository. Trusted publishing attaches npm provenance automatically because the repository and package are public.
 
 ## Cutting later releases
 
 1. Update `version` in `package.json` and `package-lock.json`.
 2. Move the relevant entries from `Unreleased` in `CHANGELOG.md` into a versioned section with the release date.
 3. Open and merge a pull request after CI passes.
-4. Publish a GitHub release whose tag is exactly `v<package-version>` after the trusted-publishing workflow is configured.
+4. Publish a GitHub release whose tag is exactly `v<package-version>`. The publish workflow rejects any other tag, runs the checks, and publishes to npm.
 
-The gated live Sprites test already runs on trusted `main` pushes. A future publish workflow should rely on that result rather than requiring a Sprites credential in the npm release path.
+The gated live Sprites test already runs on trusted `main` pushes, so the publish workflow does not need a Sprites credential.
